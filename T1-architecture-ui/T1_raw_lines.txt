@@ -1,0 +1,2566 @@
+1	import React, { useState, useEffect } from 'react';
+2	
+3	import {
+4	  View,
+5	  Text,
+6	  TextInput,
+7	  TouchableOpacity,
+8	  ScrollView,
+9	  SafeAreaView,
+10	  StatusBar,
+11	  StyleSheet,
+12	  Alert,
+13	  KeyboardAvoidingView,
+14	  Platform,
+15	  Linking,
+16	} from 'react-native';
+17	
+18	import {
+19	  createUserWithEmailAndPassword,
+20	  signInWithEmailAndPassword,
+21	  sendPasswordResetEmail,
+22	  signOut,
+23	  updateProfile,
+24	  onAuthStateChanged,
+25	} from 'firebase/auth';
+26	
+27	import {
+28	  doc,
+29	  setDoc,
+30	  getDoc,
+31	  collection,
+32	  addDoc,
+33	  updateDoc,
+34	  deleteDoc,
+35	  query,
+36	  where,
+37	  onSnapshot,
+38	  serverTimestamp,
+39	} from 'firebase/firestore';
+48	  handleNotification: async () => ({
+49	    shouldShowAlert: true,
+50	    shouldPlaySound: true,
+51	    shouldSetBadge: false,
+52	  }),
+53	});
+54	
+55	const CACHE_KEYS = {
+56	  PROFILE: 'megthiran_profile',
+57	  TASKS: 'megthiran_tasks',
+58	  LEARNING: 'megthiran_learning',
+59	  ATTENDANCE: 'megthiran_attendance',
+60	  SYNC_QUEUE: 'megthiran_sync_queue',
+61	};
+62	
+63	
+64	// ========================================
+65	// LEARNING MODULES
+66	// ========================================
+67	
+68	const COURSES = [
+69	  {
+70	    id: 'java',
+71	    title: 'Java Programming',
+72	    icon: '☕',
+73	    description: 'Learn Java fundamentals, OOP and programming.',
+74	    lessons: [
+75	      'Introduction to Java',
+76	      'Variables and Data Types',
+77	      'Conditional Statements',
+78	      'Loops',
+79	      'Object Oriented Programming',
+80	    ],
+81	  },
+82	  {
+83	    id: 'python',
+84	    title: 'Python Programming',
+85	    icon: '🐍',
+86	    description: 'Learn Python programming from the basics.',
+87	    lessons: [
+88	      'Introduction to Python',
+89	      'Variables and Data Types',
+90	      'Conditions and Loops',
+91	      'Functions',
+92	      'Python Projects',
+93	    ],
+94	  },
+95	  {
+96	    id: 'web',
+97	    title: 'Web Development',
+98	    icon: '🌐',
+99	    description: 'Build websites using HTML, CSS and JavaScript.',
+100	    lessons: [
+101	      'HTML Basics',
+102	      'CSS Styling',
+103	      'JavaScript Basics',
+104	      'DOM Manipulation',
+105	      'Build a Website',
+106	    ],
+107	  },
+108	  {
+109	    id: 'aiml',
+110	    title: 'AI & Machine Learning',
+111	    icon: '🤖',
+112	    description: 'Explore artificial intelligence and machine learning.',
+113	    lessons: [
+114	      'Introduction to AI',
+115	      'Python for ML',
+116	      'Data Preparation',
+117	      'Machine Learning Basics',
+118	      'Build a Simple ML Model',
+119	    ],
+120	  },
+121	];
+122	
+123	// ========================================
+124	// DATE HELPERS
+125	// ========================================
+126	
+127	const todayString = () => {
+128	  const d = new Date();
+129	
+130	  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+131	};
+132	
+133	const dateToInputValue = (value) => {
+134	  if (!value) return '';
+135	
+136	  if (typeof value === 'string') return value.slice(0, 10);
+137	
+138	  if (value instanceof Date) {
+139	    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+140	  }
+141	
+142	  if (typeof value.toDate === 'function') {
+143	    return dateToInputValue(value.toDate());
+144	  }
+145	
+146	  if (typeof value.seconds === 'number') {
+147	    return dateToInputValue(new Date(value.seconds * 1000));
+148	  }
+149	
+150	  return '';
+151	};
+152	
+153	const formatDate = (value) => {
+154	  if (!value) return 'Not specified';
+155	
+156	  if (typeof value === 'string') return value;
+157	
+158	  if (value instanceof Date) return value.toLocaleDateString();
+159	
+160	  if (typeof value.toDate === 'function') {
+161	    return value.toDate().toLocaleDateString();
+171	const getDateSortValue = (value) => {
+222	
+324	              completedLessons: item.completedLessons,
+400	            const cachedProfile = await loadCache(CACHE_KEYS.PROFILE);
+556	      },
+648	// ========================================
+675	
+676	        if (!res.ok) return null;
+677	        return res.json();
+678	      })
+679	    );
+680	
+681	    setTechUpdates(stories.filter(Boolean));
+682	    setLastUpdated(new Date().toLocaleTimeString());
+683	
+684	  } catch (error) {
+685	    setApiError(error.message);
+686	  } finally {
+687	    setApiLoading(false);
+688	  }
+689	};
+690	
+691	
+692	
+693	// ========================================
+694	// REST API - AUTOMATIC DATA FETCH
+695	// ========================================
+696	
+697	useEffect(() => {
+698	  if (
+699	    screen === 'dashboard' &&
+700	    studentProfile?.role !== 'admin'
+701	  ) {
+702	    fetchTechUpdates();
+703	  }
+704	}, [screen, studentProfile?.role]);
+705	  // ========================================
+706	  // AUTHENTICATION
+707	  // ========================================
+708	
+709	  const handleAuth = async () => {
+710	    if (loading) return;
+711	
+712	    const cleanEmail = email.trim().toLowerCase();
+713	
+714	    if (!cleanEmail || !cleanEmail.includes('@')) {
+715	      setMessage('Enter a valid email address.');
+716	      return;
+717	    }
+1026	
+1173	  const totalLessons = COURSES.reduce(
+1278	
+1344	
+1376	        <Text style={styles.smallText}>
+1377	          Intern: {task.assignedToName || getInternName(task.userId)}
+1378	        </Text>
+1379	
+1380	        <Text style={styles.smallText}>
+1381	          {task.assignedToEmail || getInternEmail(task.userId)}
+1382	        </Text>
+1383	
+1384	        <Text style={styles.smallText}>
+1385	          Due: {formatDate(task.dueDate)}
+1386	        </Text>
+1387	
+1388	        <Text
+1389	          style={{
+1390	            color:
+1391	              task.priority === 'High'
+1392	                ? '#FF7777'
+1393	                : task.priority === 'Low'
+1394	                ? '#62D6A5'
+1395	                : '#FFAD62',
+1396	            fontSize: 11,
+1397	            marginTop: 6,
+1398	          }}
+1399	        >
+1400	          {task.priority || 'Medium'} Priority
+1401	        </Text>
+1402	      </View>
+1403	
+1404	      <View style={styles.adminTaskActions}>
+1405	        <View
+1406	          style={[
+1407	            styles.statusBadge,
+1408	            task.completed
+1409	              ? styles.completedBadge
+1410	              : styles.pendingBadge,
+1411	          ]}
+1412	        >
+1413	          <Text
+1414	            style={[
+1415	              styles.statusBadgeText,
+1416	              task.completed
+1417	                ? styles.completedBadgeText
+1418	                : styles.pendingBadgeText,
+1419	            ]}
+1420	          >
+1421	            {task.completed ? 'COMPLETED' : 'PENDING'}
+1422	          </Text>
+1423	        </View>
+1424	
+1425	        <TouchableOpacity onPress={() => editTask(task)}>
+1426	          <Text style={styles.edit}>EDIT</Text>
+1427	        </TouchableOpacity>
+1428	
+1429	        <TouchableOpacity onPress={() => removeTask(task.id)}>
+1430	          <Text style={styles.delete}>DELETE</Text>
+1431	        </TouchableOpacity>
+1432	      </View>
+1433	    </View>
+1434	  );
+1435	
+1436	  // ========================================
+1437	  // ADMIN TASK FORM
+1438	  // ========================================
+1439	
+1440	  const TaskForm = () => (
+1441	    <View style={styles.panel}>
+1442	      <Text style={styles.panelTitle}>
+1443	        {editingTaskId ? 'Edit Assignment' : 'Create New Assignment'}
+1444	      </Text>
+1445	
+1446	      <Text style={styles.label}>TASK TITLE</Text>
+1447	
+1448	      <TextInput
+1449	        style={styles.input}
+1450	        placeholder="Enter task name"
+1451	        placeholderTextColor="#71809C"
+1452	        value={taskTitle}
+1453	        onChangeText={setTaskTitle}
+1454	      />
+1455	
+1456	      <Text style={styles.label}>DUE DATE</Text>
+1457	
+1458	      <TextInput
+1459	        style={styles.input}
+1460	        placeholder="YYYY-MM-DD"
+1461	        placeholderTextColor="#71809C"
+1462	        value={taskDate}
+1463	        onChangeText={setTaskDate}
+1464	      />
+1465	
+1466	      <Text style={styles.label}>PRIORITY</Text>
+1467	
+1468	      <View style={styles.priorityRow}>
+1469	        {['Low', 'Medium', 'High'].map(p => (
+1470	          <TouchableOpacity
+1471	            key={p}
+1472	            onPress={() => setTaskPriority(p)}
+1473	            style={[
+1474	              styles.priorityButton,
+1475	              taskPriority === p && styles.priorityActive,
+1476	            ]}
+1477	          >
+1478	            <Text style={styles.priorityText}>{p}</Text>
+1479	          </TouchableOpacity>
+1480	        ))}
+1481	      </View>
+1482	
+1483	      {!editingTaskId && (
+1484	        <>
+1485	          <Text style={styles.label}>ASSIGN TASK TO</Text>
+1486	
+1487	          <TouchableOpacity
+1488	            style={[
+1489	              styles.assignmentOption,
+1490	              assignmentMode === 'single' && styles.assignmentActive,
+1491	            ]}
+1492	            onPress={() => setAssignmentMode('single')}
+1493	          >
+1494	            <View style={styles.assignmentRadio}>
+1495	              {assignmentMode === 'single' && (
+1496	                <View style={styles.assignmentRadioInner} />
+1497	              )}
+1498	            </View>
+1499	
+1500	            <View style={{ flex: 1 }}>
+1501	              <Text style={styles.assignmentTitle}>
+1502	                One selected intern
+1503	              </Text>
+1504	              <Text style={styles.smallText}>
+1505	                Assign to an individual intern.
+1506	              </Text>
+1507	            </View>
+1508	          </TouchableOpacity>
+1509	
+1510	          <TouchableOpacity
+1511	            style={[
+1512	              styles.assignmentOption,
+1513	              assignmentMode === 'all' && styles.assignmentActive,
+1514	            ]}
+1515	            onPress={() => setAssignmentMode('all')}
+1516	          >
+1517	            <View style={styles.assignmentRadio}>
+1518	              {assignmentMode === 'all' && (
+1519	                <View style={styles.assignmentRadioInner} />
+1520	              )}
+1521	            </View>
+1522	
+1523	            <View style={{ flex: 1 }}>
+1524	              <Text style={styles.assignmentTitle}>
+1525	                All registered interns
+1526	              </Text>
+1527	              <Text style={styles.smallText}>
+1528	                Create an individual task for every intern.
+1529	              </Text>
+1530	            </View>
+1531	          </TouchableOpacity>
+1532	
+1533	          {assignmentMode === 'single' && (
+1534	            <>
+1535	              <Text style={styles.label}>SELECT INTERN</Text>
+1536	
+1537	              {adminInterns.map(intern => {
+1538	                const id = intern.uid || intern.id;
+1539	                const selected = selectedInternId === id;
+1540	
+1541	                return (
+1542	                  <TouchableOpacity
+1543	                    key={id}
+1544	                    style={[
+1545	                      styles.internSelectCard,
+1546	                      selected && styles.internSelectActive,
+1547	                    ]}
+1548	                    onPress={() => setSelectedInternId(id)}
+1549	                  >
+1550	                    <View style={styles.internAvatar}>
+1551	                      <Text style={styles.internAvatarText}>
+1552	                        {(intern.name || 'S').charAt(0).toUpperCase()}
+1553	                      </Text>
+1554	                    </View>
+1555	
+1556	                    <View style={{ flex: 1 }}>
+1557	                      <Text style={styles.internName}>
+1558	                        {intern.name || 'Unnamed Intern'}
+1559	                      </Text>
+1560	
+1561	                      <Text style={styles.smallText}>
+1562	                        {intern.email || 'No email'}
+1563	                      </Text>
+1564	                    </View>
+1565	
+1566	                    <Text style={styles.selectionCheck}>
+1567	                      {selected ? '✓' : '○'}
+1568	                    </Text>
+1569	                  </TouchableOpacity>
+1570	                );
+1571	              })}
+1572	
+1573	              {adminInterns.length === 0 && (
+1574	                <Text style={styles.empty}>
+1575	                  No registered interns available.
+1576	                </Text>
+1577	              )}
+1578	            </>
+1579	          )}
+1580	
+1581	          {assignmentMode === 'all' && (
+1582	            <Text style={styles.assignmentInfo}>
+1583	              This task will be created separately for all {adminStudentCount} registered interns.
+1584	            </Text>
+1585	          )}
+1586	        </>
+1587	      )}
+1588	
+1589	      {editingTaskId && (
+1590	        <Text style={styles.assignmentInfo}>
+1591	          Editing this task will not change its assigned intern.
+1592	        </Text>
+1593	      )}
+1594	
+1595	      <TouchableOpacity style={styles.button} onPress={saveTask}>
+1596	        <Text style={styles.buttonText}>
+1597	          {editingTaskId ? 'UPDATE TASK' : 'CREATE ASSIGNMENT'}
+1598	        </Text>
+1599	      </TouchableOpacity>
+1600	
+1601	      <TouchableOpacity
+1602	        style={styles.cancelButton}
+1603	        onPress={resetTaskForm}
+1604	      >
+1605	        <Text style={styles.cancelText}>CANCEL</Text>
+1606	      </TouchableOpacity>
+1607	    </View>
+1608	  );
+1609	
+1610	  // ========================================
+1611	  // STUDENT HOME SCREEN
+1612	  // ========================================
+1613	
+1614	  const HomeScreen = () => (
+1615	    <>
+1616	      <Text style={styles.eyebrow}>
+1617	        YOUR INTERNSHIP JOURNEY
+1618	      </Text>
+1619	
+1620	      <Text style={styles.welcome}>
+1621	        Hello, {studentName} 👋
+1622	      </Text>
+1623	
+1624	      <Text style={styles.muted}>
+1625	        Ready to achieve something great today?
+1626	      </Text>
+1627	
+1628	      <View style={styles.progressPanel}>
+1629	        <Text style={styles.panelCaption}>
+1630	          OVERALL LEARNING PROGRESS
+1631	        </Text>
+1632	
+1633	        <Text style={styles.bigNumber}>
+1634	          {learningPercentage}%
+1635	        </Text>
+1636	
+1637	        <View style={styles.progressTrack}>
+1638	          <View
+1639	            style={[
+1640	              styles.progressFill,
+1641	              { width: `${learningPercentage}%` },
+1642	            ]}
+1643	          />
+1644	        </View>
+1645	
+1646	        <Text style={styles.smallText}>
+1647	          {completedLessonCount} of {totalLessons} lessons completed
+1648	        </Text>
+1649	      </View>
+1650	
+1651	      <SectionTitle>YOUR OVERVIEW</SectionTitle>
+1652	
+1653	      <View style={styles.statsGrid}>
+1654	        <StatCard title="Total Tasks" value={tasks.length} icon="☷" />
+1655	        <StatCard title="Completed" value={completedTasks} icon="✓" />
+1656	        <StatCard title="Pending" value={pendingTasks} icon="◷" />
+1657	        <StatCard title="Attendance" value={`${attendancePercentage}%`} icon="▣" />
+1658	      </View>
+1659	
+1660	      <SectionTitle>RECENT TASKS</SectionTitle>
+1661	
+1662	      {tasks.slice(0, 3).map(task => (
+1663	        <TaskCard key={task.id} task={task} />
+1664	      ))}
+1665	
+1666	      {tasks.length === 0 && (
+1667	        <Text style={styles.empty}>
+1668	          No tasks assigned yet.
+1669	        </Text>
+1670	      )}
+1671	
+1672	      <SectionTitle>LEARNING HUB</SectionTitle>
+1673	
+1674	      <TouchableOpacity
+1675	        style={styles.button}
+1676	        onPress={() => {
+1677	          setSelectedCourse(null);
+1678	          setTab('Learning');
+1679	        }}
+1680	      >
+1681	        <Text style={styles.buttonText}>
+1682	          EXPLORE COURSES →
+1683	        </Text>
+1684	      </TouchableOpacity>
+1685	      {/* ========================================
+1686	    REST API - TECH UPDATES
+1687	======================================== */}
+1688	
+1689	<SectionTitle>TECH UPDATES</SectionTitle>
+1690	
+1691	<View style={styles.progressPanel}>
+1692	  <Text style={styles.panelCaption}>
+1693	    LATEST UPDATES
+1694	  </Text>
+1695	
+1696	  {apiLoading && (
+1697	    <Text style={styles.smallText}>
+1698	      Loading tech updates...
+1699	    </Text>
+1700	  )}
+1701	
+1702	  {!!apiError && (
+1703	    <Text style={{ color: '#FF7777', marginTop: 10 }}>
+1704	      {apiError}
+1705	    </Text>
+1706	  )}
+1707	
+1708	
+1709	{!apiLoading && techUpdates.map(item => (
+1710	  <TouchableOpacity
+1711	    key={item.id}
+1712	    activeOpacity={0.7}
+1713	    onPress={() => {
+1714	      if (item.url) {
+1715	        Linking.openURL(item.url).catch(() => {
+1716	          Alert.alert(
+1717	            'Error',
+1718	            'Unable to open this article.'
+1719	          );
+1720	        });
+1721	      }
+1722	    }}
+1723	    style={{
+1724	      paddingVertical: 14,
+1725	      borderBottomWidth: 1,
+1726	      borderBottomColor: '#304563',
+1727	    }}
+1728	  >
+1729	    <Text style={styles.taskName}>
+1730	      {item.title}
+1731	    </Text>
+1732	
+1733	    <Text style={styles.smallText}>
+1734	      {item.body}
+1735	    </Text>
+1736	
+1737	    <Text style={{
+1738	      color: '#8FA8C8',
+1739	      fontSize: 11,
+1740	      marginTop: 8,
+1741	    }}>
+1742	      By {item.author} • {item.readingTime} min read
+1743	    </Text>
+1744	
+1745	    <Text style={{
+1746	      color: '#D6AD55',
+1747	      fontSize: 12,
+1748	      marginTop: 5,
+1749	    }}>
+1750	      {item.reactions} reactions • TAP TO READ
+1751	    </Text>
+1752	  </TouchableOpacity>
+1753	))}
+1754	
+1755	
+1756	  {!apiLoading && !apiError && techUpdates.length === 0 && (
+1757	    <Text style={styles.smallText}>
+1758	      No updates available.
+1759	    </Text>
+1760	  )}
+1761	
+1762	  <TouchableOpacity
+1763	    style={styles.button}
+1764	    onPress={fetchTechUpdates}
+1765	    disabled={apiLoading}
+1766	  >
+1767	    <Text style={styles.buttonText}>
+1768	      {apiLoading ? 'LOADING...' : 'REFRESH UPDATES'}
+1769	    </Text>
+1770	    {lastUpdated !== '' && (
+1771	  <Text style={styles.smallText}>
+1772	    Last refreshed: {lastUpdated}
+1773	  </Text>
+1774	)}
+1775	  </TouchableOpacity>
+1776	</View>
+1777	    </>
+1778	  );
+1779	
+1780	  // ========================================
+1781	  // STUDENT TASK SCREEN
+1782	  // ========================================
+1783	
+1784	  const TasksScreen = () => (
+1785	    <>
+1786	      <Text style={styles.pageTitle}>My Tasks</Text>
+1787	
+1788	      <Text style={styles.muted}>
+1789	        View your assigned internship responsibilities and update your progress.
+1790	      </Text>
+1791	
+1792	      <View style={styles.statsGrid}>
+1793	        <StatCard title="Total" value={tasks.length} icon="☷" />
+1794	        <StatCard title="Completed" value={completedTasks} icon="✓" />
+1795	        <StatCard title="Pending" value={pendingTasks} icon="◷" />
+1796	      </View>
+1797	
+1798	      <View style={styles.progressPanel}>
+1799	        <Text style={styles.panelCaption}>
+1800	          TASK COMPLETION
+1801	        </Text>
+1802	
+1803	        <Text style={styles.bigNumber}>
+1804	          {tasks.length
+1805	            ? Math.round(completedTasks / tasks.length * 100)
+1806	            : 0}%
+1807	        </Text>
+1808	
+1809	        <View style={styles.progressTrack}>
+1810	          <View
+1811	            style={[
+1812	              styles.progressFill,
+1813	              {
+1814	                width: `${tasks.length
+1815	                  ? completedTasks / tasks.length * 100
+1816	                  : 0}%`,
+1817	              },
+1818	            ]}
+1819	          />
+1820	        </View>
+1821	      </View>
+1822	
+1823	      <SectionTitle>YOUR ASSIGNED TASKS</SectionTitle>
+1824	
+1825	      {tasks.map(task => (
+1826	        <TaskCard key={task.id} task={task} />
+1827	      ))}
+1828	
+1829	      {tasks.length === 0 && (
+1830	        <Text style={styles.empty}>
+1831	          No tasks have been assigned to you yet.
+1832	        </Text>
+1833	      )}
+1834	    </>
+1835	  );
+1836	
+1837	  // ========================================
+1838	  // LEARNING SCREEN
+1839	  // ========================================
+1840	
+1841	  const LearningScreen = () => {
+1842	    if (selectedCourse) {
+1843	      const course = COURSES.find(
+1844	        c => c.id === selectedCourse
+1845	      );
+1846	
+1847	      if (!course) return null;
+1848	
+1849	      const done = course.lessons.filter(
+1850	        (_, i) => completedLessons[`${course.id}_${i}`]
+1851	      ).length;
+1852	
+1853	      return (
+1854	        <>
+1855	          <TouchableOpacity onPress={() => setSelectedCourse(null)}>
+1856	            <Text style={styles.link}>← Back to courses</Text>
+1857	          </TouchableOpacity>
+1858	
+1859	          <Text style={styles.pageTitle}>
+1860	            {course.icon} {course.title}
+1861	          </Text>
+1862	
+1863	          <Text style={styles.muted}>{course.description}</Text>
+1864	
+1865	          <View style={styles.progressPanel}>
+1866	            <Text style={styles.bigNumber}>
+1867	              {Math.round(done / course.lessons.length * 100)}%
+1868	            </Text>
+1869	
+1870	            <Text style={styles.smallText}>
+1871	              {done} of {course.lessons.length} lessons completed
+1872	            </Text>
+1873	
+1874	            <View style={styles.progressTrack}>
+1875	              <View
+1876	                style={[
+1877	                  styles.progressFill,
+1878	                  {
+1879	                    width: `${done / course.lessons.length * 100}%`,
+1880	                  },
+1881	                ]}
+1882	              />
+1883	            </View>
+1884	          </View>
+1885	
+1886	          <SectionTitle>COURSE LESSONS</SectionTitle>
+1887	
+1888	          {course.lessons.map((lesson, index) => {
+1889	            const key = `${course.id}_${index}`;
+1890	            const isDone = !!completedLessons[key];
+1891	
+1892	            return (
+1893	              <TouchableOpacity
+1894	                key={key}
+1895	                style={styles.lessonCard}
+1896	                activeOpacity={0.7}
+1897	                onPress={() => toggleLesson(course.id, index)}
+1898	              >
+1899	                <View
+1900	                  style={[
+1901	                    styles.check,
+1902	                    isDone && styles.checked,
+1903	                  ]}
+1904	                >
+1905	                  <Text style={styles.checkText}>
+1906	                    {isDone ? '✓' : ''}
+1907	                  </Text>
+1908	                </View>
+1909	
+1910	                <Text style={styles.lessonText}>{lesson}</Text>
+1911	
+1912	                <Text
+1913	                  style={[
+1914	                    styles.lessonStatus,
+1915	                    isDone && styles.lessonDone,
+1916	                  ]}
+1917	                >
+1918	                  {isDone ? 'DONE' : 'MARK DONE'}
+1919	                </Text>
+1920	              </TouchableOpacity>
+1921	            );
+1922	          })}
+1923	        </>
+1924	      );
+1925	    }
+1926	
+1927	    return (
+1928	      <>
+1929	        <Text style={styles.pageTitle}>Learning Hub</Text>
+1930	
+1931	        <Text style={styles.muted}>
+1932	          Learn new skills and track your progress.
+1933	        </Text>
+1934	
+1935	        <View style={styles.progressPanel}>
+1936	          <Text style={styles.panelCaption}>
+1937	            YOUR TOTAL PROGRESS
+1938	          </Text>
+1939	
+1940	          <Text style={styles.bigNumber}>
+1941	            {learningPercentage}%
+1942	          </Text>
+1943	
+1944	          <View style={styles.progressTrack}>
+1945	            <View
+1946	              style={[
+1947	                styles.progressFill,
+1948	                { width: `${learningPercentage}%` },
+1949	              ]}
+1950	            />
+1951	          </View>
+1952	
+1953	          <Text style={styles.smallText}>
+1954	            {completedLessonCount} of {totalLessons} lessons completed
+1955	          </Text>
+1956	        </View>
+1957	
+1958	        <SectionTitle>AVAILABLE COURSES</SectionTitle>
+1959	
+1960	        {COURSES.map(course => {
+1961	          const done = course.lessons.filter(
+1962	            (_, i) => completedLessons[`${course.id}_${i}`]
+1963	          ).length;
+1964	
+1965	          return (
+1966	            <TouchableOpacity
+1967	              key={course.id}
+1968	              style={styles.courseCard}
+1969	              onPress={() => setSelectedCourse(course.id)}
+1970	            >
+1971	              <Text style={styles.courseIcon}>{course.icon}</Text>
+1972	
+1973	              <Text style={styles.courseTitle}>{course.title}</Text>
+1974	
+1975	              <Text style={styles.smallText}>
+1976	                {course.description}
+1977	              </Text>
+1978	
+1979	              <Text style={styles.link}>
+1980	                {done}/{course.lessons.length} lessons completed
+1981	              </Text>
+1982	
+1983	              <View style={styles.progressTrack}>
+1984	                <View
+1985	                  style={[
+1986	                    styles.progressFill,
+1987	                    {
+1988	                      width: `${done / course.lessons.length * 100}%`,
+1989	                    },
+1990	                  ]}
+1991	                />
+1992	              </View>
+1993	
+1994	              <Text style={styles.link}>OPEN COURSE →</Text>
+1995	            </TouchableOpacity>
+1996	          );
+1997	        })}
+1998	      </>
+1999	    );
+2000	  };
+2001	
+2002	  // ========================================
+2003	  // ATTENDANCE SCREEN
+2004	  // ========================================
+2005	
+2006	  const AttendanceScreen = () => (
+2007	    <>
+2008	      <Text style={styles.pageTitle}>Attendance</Text>
+2009	
+2010	      <Text style={styles.muted}>
+2011	        Track your daily internship attendance.
+2012	      </Text>
+2013	
+2014	      <View style={styles.progressPanel}>
+2015	        <Text style={styles.panelCaption}>ATTENDANCE RATE</Text>
+2016	
+2017	        <Text style={styles.bigNumber}>
+2018	          {attendancePercentage}%
+2019	        </Text>
+2020	
+2021	        <Text style={styles.smallText}>
+2022	          {attendance.length} recorded attendance days
+2023	        </Text>
+2024	      </View>
+2025	
+2026	      <View style={styles.panel}>
+2027	        <Text style={styles.panelTitle}>Today's Attendance</Text>
+2028	
+2029	        <Text style={styles.muted}>{todayString()}</Text>
+2030	
+2031	        <TouchableOpacity
+2032	          style={[
+2033	            styles.button,
+2034	            todayMarked && styles.disabledButton,
+2035	          ]}
+2036	          disabled={todayMarked}
+2037	          onPress={markAttendance}
+2038	        >
+2039	          <Text style={styles.buttonText}>
+2040	            {todayMarked
+2041	              ? '✓ ATTENDANCE MARKED'
+2042	              : 'MARK PRESENT'}
+2043	          </Text>
+2044	        </TouchableOpacity>
+2045	      </View>
+2046	
+2047	      <SectionTitle>ATTENDANCE HISTORY</SectionTitle>
+2048	
+2049	      {attendance.map(item => (
+2050	        <View key={item.id} style={styles.historyCard}>
+2051	          <View>
+2052	            <Text style={styles.taskName}>
+2053	              {formatDate(item.date)}
+2054	            </Text>
+2055	            <Text style={styles.smallText}>
+2056	              Daily attendance
+2057	            </Text>
+2058	          </View>
+2059	
+2060	          <Text style={styles.presentText}>{item.status}</Text>
+2061	        </View>
+2062	      ))}
+2063	
+2064	      {attendance.length === 0 && (
+2065	        <Text style={styles.empty}>
+2066	          No attendance records yet.
+2067	        </Text>
+2068	      )}
+2069	    </>
+2070	  );
+2071	
+2072	  // ========================================
+2073	  // STUDENT PROFILE
+2074	  // ========================================
+2075	
+2076	  const ProfileScreen = () => (
+2077	    <>
+2078	      <Text style={styles.pageTitle}>My Profile</Text>
+2079	
+2080	      <View style={styles.profileCard}>
+2081	        <View style={styles.largeAvatar}>
+2082	          <Text style={styles.largeAvatarText}>
+2083	            {studentName.charAt(0).toUpperCase()}
+2084	          </Text>
+2085	        </View>
+2086	
+2087	        <Text style={styles.profileName}>{studentName}</Text>
+2088	
+2089	        <Text style={styles.muted}>
+2090	          {studentProfile?.email || auth.currentUser?.email}
+2091	        </Text>
+2092	
+2093	        <Text style={styles.profileRole}>
+2094	          INTERNSHIP STUDENT
+2095	        </Text>
+2096	
+2097	        <Text style={styles.smallText}>
+2098	          Student ID: {studentProfile?.uid}
+2099	        </Text>
+2100	      </View>
+2101	
+2102	      <TouchableOpacity style={styles.logoutButton} onPress={logout}>
+2103	        <Text style={styles.logoutText}>LOG OUT</Text>
+2104	      </TouchableOpacity>
+2105	    </>
+2106	  );
+2107	
+2108	  // ========================================
+2109	  // ADMIN OVERVIEW
+2110	  // ========================================
+2111	
+2112	  const AdminOverviewScreen = () => (
+2113	    <>
+2114	      <Text style={styles.eyebrow}>ADMINISTRATION</Text>
+2115	
+2116	      <Text style={styles.welcome}>
+2117	        Welcome, {studentName} 👋
+2118	      </Text>
+2119	
+2120	      <Text style={styles.muted}>
+2121	        Here's what's happening in MEGTHIRAN.
+2122	      </Text>
+2123	
+2124	      <View style={styles.progressPanel}>
+2125	        <Text style={styles.panelCaption}>
+2126	          INTERN MANAGEMENT
+2127	        </Text>
+2128	
+2129	        <Text style={styles.bigNumber}>
+2130	          {adminStudentCount}
+2131	        </Text>
+2132	
+2133	        <Text style={styles.smallText}>
+2134	          Registered interns
+2135	        </Text>
+2136	      </View>
+2137	
+2138	      <SectionTitle>PLATFORM OVERVIEW</SectionTitle>
+2139	
+2140	      <View style={styles.statsGrid}>
+2141	        <StatCard title="Total Interns" value={adminStudentCount} icon="♙" />
+2142	        <StatCard title="Total Tasks" value={allTasks.length} icon="☷" />
+2143	        <StatCard title="Completed Tasks" value={adminCompletedTasks} icon="✓" />
+2144	        <StatCard title="Pending Tasks" value={adminPendingTasks} icon="◷" />
+2145	      </View>
+2146	
+2147	      <SectionTitle>RECENT INTERN TASKS</SectionTitle>
+2148	
+2149	      {allTasks.slice(0, 5).map(task => (
+2150	        <AdminTaskCard key={task.id} task={task} />
+2151	      ))}
+2152	
+2153	      {allTasks.length === 0 && (
+2154	        <Text style={styles.empty}>
+2155	          No tasks have been created yet.
+2156	        </Text>
+2157	      )}
+2158	
+2159	      <TouchableOpacity
+2160	        style={styles.button}
+2161	        onPress={() => setAdminTab('Interns')}
+2162	      >
+2163	        <Text style={styles.buttonText}>
+2164	          VIEW ALL INTERNS →
+2165	        </Text>
+2166	      </TouchableOpacity>
+2167	
+2168	      <TouchableOpacity
+2169	        style={styles.outlineButton}
+2170	        onPress={() => {
+2171	          resetTaskForm();
+2172	          setAdminTab('Tasks');
+2173	          setShowTaskForm(true);
+2174	        }}
+2175	      >
+2176	        <Text style={styles.link}>
+2177	          + CREATE NEW ASSIGNMENT
+2178	        </Text>
+2179	      </TouchableOpacity>
+2180	    </>
+2181	  );
+2182	
+2183	  // ========================================
+2184	  // ADMIN INTERNS SCREEN
+2185	  // ========================================
+2186	
+2187	  const AdminInternsScreen = () => (
+2188	    <>
+2189	      <Text style={styles.pageTitle}>Registered Interns</Text>
+2190	
+2191	      <Text style={styles.muted}>
+2192	        View all accounts registered on MEGTHIRAN.
+2193	      </Text>
+2194	
+2195	      <View style={styles.statsGrid}>
+2196	        <StatCard title="Total Interns" value={adminStudentCount} icon="♙" />
+2197	        <StatCard title="Total Accounts" value={allInterns.length} icon="◎" />
+2198	      </View>
+2199	
+2200	      <SectionTitle>ALL REGISTERED ACCOUNTS</SectionTitle>
+2201	
+2202	      {allInterns.map(intern => (
+2203	        <View key={intern.id} style={styles.internCard}>
+2204	          <View style={styles.internAvatar}>
+2205	            <Text style={styles.internAvatarText}>
+2206	              {(intern.name || 'S').charAt(0).toUpperCase()}
+2207	            </Text>
+2208	          </View>
+2209	
+2210	          <View style={{ flex: 1 }}>
+2211	            <Text style={styles.internName}>
+2212	              {intern.name || 'Unnamed Intern'}
+2213	            </Text>
+2214	
+2215	            <Text style={styles.smallText}>
+2216	              {intern.email || 'No email available'}
+2217	            </Text>
+2218	
+2219	            <Text style={styles.smallText}>
+2220	              ID: {intern.uid || intern.id}
+2221	            </Text>
+2222	          </View>
+2223	
+2224	          <View
+2225	            style={[
+2226	              styles.roleBadge,
+2227	              intern.role === 'admin' && styles.adminRoleBadge,
+2228	            ]}
+2229	          >
+2230	            <Text
+2231	              style={[
+2232	                styles.roleBadgeText,
+2233	                intern.role === 'admin' && styles.adminRoleText,
+2234	              ]}
+2235	            >
+2236	              {intern.role === 'admin' ? 'ADMIN' : 'INTERN'}
+2237	            </Text>
+2238	          </View>
+2239	        </View>
+2240	      ))}
+2241	
+2242	      {allInterns.length === 0 && (
+2243	        <Text style={styles.empty}>
+2244	          No registered accounts found.
+2245	        </Text>
+2246	      )}
+2247	    </>
+2248	  );
+2249	
+2250	  // ========================================
+2251	  // ADMIN TASKS SCREEN
+2252	  // ========================================
+2253	
+2254	  const AdminTasksScreen = () => (
+2255	    <>
+2256	      <Text style={styles.pageTitle}>Task Management</Text>
+2257	
+2258	      <Text style={styles.muted}>
+2259	        Create assignments and monitor intern progress.
+2260	      </Text>
+2261	
+2262	      <View style={styles.statsGrid}>
+2263	        <StatCard title="Total Tasks" value={allTasks.length} icon="☷" />
+2264	
+2265	        <StatCard title="Completed" value={adminCompletedTasks} icon="✓" />
+2266	
+2267	        <StatCard title="Pending" value={adminPendingTasks} icon="◷" />
+2268	
+2269	        <StatCard title="Interns" value={adminStudentCount} icon="♙" />
+2270	      </View>
+2271	
+2272	      <TouchableOpacity
+2273	        style={styles.button}
+2274	        onPress={() => {
+2275	          if (showTaskForm) {
+2276	            resetTaskForm();
+2277	          } else {
+2278	            resetTaskForm();
+2279	            setShowTaskForm(true);
+2280	          }
+2281	        }}
+2282	      >
+2283	        <Text style={styles.buttonText}>
+2284	          {showTaskForm ? 'CLOSE FORM' : '+ CREATE NEW ASSIGNMENT'}
+2285	        </Text>
+2286	      </TouchableOpacity>
+2287	
+2288	      {showTaskForm && <TaskForm />}
+2289	
+2290	      <SectionTitle>ALL INTERN ASSIGNMENTS</SectionTitle>
+2291	
+2292	      {allTasks.map(task => (
+2293	        <AdminTaskCard key={task.id} task={task} />
+2294	      ))}
+2295	
+2296	      {allTasks.length === 0 && (
+2297	        <Text style={styles.empty}>
+2298	          No assignments yet. Create your first task above.
+2299	        </Text>
+2300	      )}
+2301	    </>
+2302	  );
+2303	
+2304	  // ========================================
+2305	  // ADMIN PROFILE
+2306	  // ========================================
+2307	
+2308	  const AdminProfileScreen = () => (
+2309	    <>
+2310	      <Text style={styles.pageTitle}>Admin Profile</Text>
+2311	
+2312	      <View style={styles.profileCard}>
+2313	        <View style={styles.largeAvatar}>
+2314	          <Text style={styles.largeAvatarText}>
+2315	            {studentName.charAt(0).toUpperCase()}
+2316	          </Text>
+2317	        </View>
+2318	
+2319	        <Text style={styles.profileName}>{studentName}</Text>
+2320	
+2321	        <Text style={styles.muted}>
+2322	          {studentProfile?.email || auth.currentUser?.email}
+2323	        </Text>
+2324	
+2325	        <Text style={styles.adminProfileRole}>
+2326	          ADMINISTRATOR
+2327	        </Text>
+2328	
+2329	        <Text style={styles.smallText}>
+2330	          Admin ID: {studentProfile?.uid}
+2331	        </Text>
+2332	      </View>
+2333	
+2334	      <TouchableOpacity style={styles.logoutButton} onPress={logout}>
+2335	        <Text style={styles.logoutText}>LOG OUT</Text>
+2336	      </TouchableOpacity>
+2337	    </>
+2338	  );
+2339	
+2340	  // ========================================
+2341	  // AUTH SCREEN
+2342	  // ========================================
+2343	
+2344	  const AuthScreen = () => {
+2345	    const isRegister = screen === 'register';
+2346	    const isForgot = screen === 'forgot';
+2347	
+2348	    return (
+2349	      <ScrollView
+2350	        contentContainerStyle={styles.authScroll}
+2351	        keyboardShouldPersistTaps="handled"
+2352	      >
+2353	        <TouchableOpacity
+2354	          onPress={() => {
+2355	            setScreen('welcome');
+2356	            setMessage('');
+2357	          }}
+2358	        >
+2359	          <Text style={styles.link}>← Back</Text>
+2360	        </TouchableOpacity>
+2361	
+2362	        <Text style={styles.authBrand}>MEGTHIRAN</Text>
+2363	
+2364	        <Text style={styles.headerSub}>INTERN COMPANION</Text>
+2365	
+2366	        <View style={styles.authCard}>
+2367	          <Text style={styles.pageTitle}>
+2368	            {isRegister
+2369	              ? 'Create Account'
+2370	              : isForgot
+2371	              ? 'Reset Password'
+2372	              : 'Welcome Back'}
+2373	          </Text>
+2374	
+2375	          <Text style={styles.muted}>
+2376	            {isRegister
+2377	              ? 'Start your internship journey.'
+2378	              : isForgot
+2379	              ? 'Enter your email address.'
+2380	              : 'Login to continue.'}
+2381	          </Text>
+2382	
+2383	          {isRegister && (
+2384	            <>
+2385	              <Text style={styles.label}>FULL NAME</Text>
+2386	
+2387	              <TextInput
+2388	                style={styles.input}
+2389	                placeholder="Your name"
+2390	                placeholderTextColor="#71809C"
+2391	                value={name}
+2392	                onChangeText={setName}
+2393	              />
+2394	            </>
+2395	          )}
+2396	
+2397	          <Text style={styles.label}>EMAIL ADDRESS</Text>
+2398	
+2399	          <TextInput
+2400	            style={styles.input}
+2401	            placeholder="Enter email"
+2402	            placeholderTextColor="#71809C"
+2403	            value={email}
+2404	            onChangeText={setEmail}
+2405	            keyboardType="email-address"
+2406	            autoCapitalize="none"
+2407	            autoCorrect={false}
+2408	          />
+2409	
+2410	          {!isForgot && (
+2411	            <>
+2412	              <Text style={styles.label}>PASSWORD</Text>
+2413	
+2414	              <View style={styles.passwordRow}>
+2415	                <TextInput
+2416	                  style={styles.passwordInput}
+2417	                  placeholder="Enter password"
+2418	                  placeholderTextColor="#71809C"
+2419	                  value={password}
+2420	                  onChangeText={setPassword}
+2421	                  secureTextEntry={!showPassword}
+2422	                  autoCapitalize="none"
+2423	                />
+2424	
+2425	                <TouchableOpacity
+2426	                  onPress={() => setShowPassword(!showPassword)}
+2427	                >
+2428	                  <Text style={styles.link}>
+2429	                    {showPassword ? 'HIDE' : 'SHOW'}
+2430	                  </Text>
+2431	                </TouchableOpacity>
+2432	              </View>
+2433	            </>
+2434	          )}
+2435	
+2436	          {!!message && (
+2437	            <Text style={styles.errorText}>{message}</Text>
+2438	          )}
+2439	
+2440	          <TouchableOpacity
+2441	            style={styles.button}
+2442	            disabled={loading}
+2443	            onPress={handleAuth}
+2444	          >
+2445	            <Text style={styles.buttonText}>
+2446	              {loading
+2447	                ? 'PLEASE WAIT...'
+2448	                : isRegister
+2449	                ? 'CREATE ACCOUNT'
+2450	                : isForgot
+2451	                ? 'RESET PASSWORD'
+2452	                : 'LOGIN'}
+2453	            </Text>
+2454	          </TouchableOpacity>
+2455	
+2456	          {!isRegister && !isForgot && (
+2457	            <>
+2458	              <TouchableOpacity
+2459	                onPress={() => {
+2460	                  setScreen('forgot');
+2461	                  setMessage('');
+2462	                }}
+2463	              >
+2464	                <Text style={styles.linkCenter}>
+2465	                  Forgot Password?
+2466	                </Text>
+2467	              </TouchableOpacity>
+2468	
+2469	              <TouchableOpacity
+2470	                onPress={() => {
+2471	                  setScreen('register');
+2472	                  setMessage('');
+2473	                }}
+2474	              >
+2475	                <Text style={styles.linkCenter}>
+2476	                  Create a new account
+2477	                </Text>
+2478	              </TouchableOpacity>
+2479	            </>
+2480	          )}
+2481	
+2482	          {isRegister && (
+2483	            <TouchableOpacity
+2484	              onPress={() => {
+2485	                setScreen('login');
+2486	                setMessage('');
+2487	              }}
+2488	            >
+2489	              <Text style={styles.linkCenter}>
+2490	                Already registered? Login
+2491	              </Text>
+2492	            </TouchableOpacity>
+2493	          )}
+2494	
+2495	          {isForgot && (
+2496	            <TouchableOpacity
+2497	              onPress={() => {
+2498	                setScreen('login');
+2499	                setMessage('');
+2500	              }}
+2501	            >
+2502	              <Text style={styles.linkCenter}>
+2503	                Back to Login
+2504	              </Text>
+2505	            </TouchableOpacity>
+2506	          )}
+2507	        </View>
+2508	      </ScrollView>
+2509	    );
+2510	  };
+2511	
+2512	  // ========================================
+2513	  // WELCOME SCREEN
+2514	  // ========================================
+2515	
+2516	  const WelcomeScreen = () => (
+2517	    <View style={styles.welcomeScreen}>
+2518	      <View style={styles.logo}>
+2519	        <Text style={styles.logoText}>M</Text>
+2520	      </View>
+2521	
+2522	      <Text style={styles.authBrand}>MEGTHIRAN</Text>
+2523	
+2524	      <Text style={styles.headerSub}>INTERN COMPANION</Text>
+2525	
+2526	      <View style={styles.welcomeDivider} />
+2527	
+2528	      <Text style={styles.welcomeTitle}>
+2529	        Welcome to Your Journey
+2530	      </Text>
+2531	
+2532	      <Text style={styles.welcomeDescription}>
+2533	        Learn, collaborate and grow with your internship experience.
+2534	        Your future starts here.
+2535	      </Text>
+2536	
+2537	      <TouchableOpacity
+2538	        style={styles.button}
+2539	        onPress={() => setScreen('login')}
+2540	      >
+2541	        <Text style={styles.buttonText}>GET STARTED →</Text>
+2542	      </TouchableOpacity>
+2543	
+2544	      <TouchableOpacity
+2545	        style={styles.outlineButton}
+2546	        onPress={() => setScreen('register')}
+2547	      >
+2548	        <Text style={styles.link}>CREATE AN ACCOUNT</Text>
+2549	      </TouchableOpacity>
+2550	    </View>
+2551	  );
+2552	
+2553	    // ========================================
+2554	  // TASK 6 - GROQ AI ASSISTANT
+2555	  // ========================================
+2556	
+2557	  const sendAIMessage = async () => {
+2558	    const messageText = aiInput.trim();
+2559	    if (!messageText || aiLoading) return;
+2560	
+2561	    const apiKey = process.env.EXPO_PUBLIC_GROQ_API_KEY?.trim();
+2562	    if (!apiKey) {
+2563	      setAiMessages(previous => [
+2564	        ...previous,
+2565	        {
+2566	          id: `error-${Date.now()}`,
+2567	          role: 'model',
+2568	          text: 'Groq API key not loaded. Add EXPO_PUBLIC_GROQ_API_KEY to your root .env and run: npx expo start --go --clear',
+2569	        },
+2570	      ]);
+2571	      setAiInput('');
+2572	      return;
+2573	    }
+2574	
+2575	    const userMessage = {
+2576	      id: `user-${Date.now()}`,
+2577	      role: 'user',
+2578	      text: messageText,
+2579	    };
+2580	
+2581	    const updatedMessages = [...aiMessages, userMessage];
+2582	
+2583	    setAiMessages(updatedMessages);
+2584	    setAiInput('');
+2585	    setAiLoading(true);
+2586	
+2587	    try {
+2588	      const history = updatedMessages
+2589	        .filter(
+2590	          item =>
+2591	            (item.role === 'user' || item.role === 'model') &&
+2592	            item.id !== 'welcome' &&
+2593	            !String(item.id).startsWith('error-')
+2594	        )
+2595	        .map(item => ({
+2596	          role: item.role === 'model' ? 'assistant' : 'user',
+2597	          content: item.text,
+2598	        }));
+2599	
+2600	      const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+2601	        method: 'POST',
+2602	        headers: {
+2603	          'Content-Type': 'application/json',
+2604	          Authorization: `Bearer ${apiKey}`,
+2605	        },
+2606	        body: JSON.stringify({
+2607	          model: 'openai/gpt-oss-120b',
+2608	          messages: [
+2609	            {
+2610	              role: 'system',
+2611	              content:
+2612	                'You are Megthiran AI, a friendly learning and internship assistant inside the MEGTHIRAN Intern Companion app. Help students understand programming, Java, Python, HTML, CSS, JavaScript, AI and machine learning, explain internship tasks, debug code, and create realistic study plans. Explain concepts clearly with beginner-friendly examples. Be supportive and concise. If you are unsure, say so rather than inventing facts.',
+2613	            },
+2614	            ...history,
+2615	          ],
+2616	          max_completion_tokens: 1200,
+2617	        }),
+2618	      });
+2619	
+2620	      const data = await response.json();
+2621	      if (!response.ok) {
+2622	        const apiMessage =
+2623	          data?.error?.message || `Groq request failed (${response.status}).`;
+2624	        throw new Error(apiMessage);
+2625	      }
+2626	
+2627	      const answer = data?.choices?.[0]?.message?.content?.trim();
+2628	      if (!answer) {
+2629	        throw new Error('The AI returned an empty response. Please try again.');
+2630	      }
+2631	
+2632	      setAiMessages(previous => [
+2633	        ...previous,
+2634	        { id: `model-${Date.now()}`, role: 'model', text: answer },
+2635	      ]);
+2636	    } catch (error) {
+2637	      console.log('AI Assistant error:', error);
+2638	      setAiMessages(previous => [
+2639	        ...previous,
+2640	        {
+2641	          id: `error-${Date.now()}`,
+2642	          role: 'model',
+2643	          text: `Sorry, I could not get a response. ${error.message || 'Please check your internet connection and API key.'}`,
+2644	        },
+2645	      ]);
+2646	    } finally {
+2647	      setAiLoading(false);
+2648	    }
+2649	  };
+2650	
+2651	
+2652	  const AIAssistantScreen = () => (
+2653	    <View style={{ gap: 12 }}>
+2654	      <Text style={styles.pageTitle}>Megthiran AI Assistant</Text>
+2655	      <Text style={styles.muted}>
+2656	        Your learning companion for programming, internship tasks and study plans.
+2657	      </Text>
+2658	
+2659	      <View style={{
+2660	        backgroundColor: '#111C31',
+2661	        borderWidth: 1,
+2662	        borderColor: '#263651',
+2663	        borderRadius: 16,
+2664	        overflow: 'hidden',
+2665	      }}>
+2666	        <ScrollView
+2667	          style={{ height: 390 }}
+2668	          contentContainerStyle={{ padding: 14, gap: 12 }}
+2669	          keyboardShouldPersistTaps="handled"
+2670	          nestedScrollEnabled
+2671	        >
+2672	          {aiMessages.map(item => (
+2673	            <View
+2674	              key={item.id}
+2675	              style={{
+2676	                alignSelf: item.role === 'user' ? 'flex-end' : 'flex-start',
+2677	                maxWidth: '88%',
+2678	                backgroundColor: item.role === 'user' ? '#245AA5' : '#1B2942',
+2679	                borderRadius: 13,
+2680	                padding: 12,
+2681	              }}
+2682	            >
+2683	              <Text style={{
+2684	                color: '#FFFFFF',
+2685	                fontSize: 14,
+2686	                lineHeight: 21,
+2687	              }}>
+2688	                {item.text}
+2689	              </Text>
+2690	            </View>
+2691	          ))}
+2692	
+2693	          {aiLoading && (
+2694	            <Text style={{ color: '#8FA7C9', fontSize: 13 }}>
+2695	              Megthiran AI is thinking...
+2696	            </Text>
+2697	          )}
+2698	        </ScrollView>
+2699	
+2700	        <View style={{
+2701	          flexDirection: 'row',
+2702	          alignItems: 'flex-end',
+2703	          gap: 8,
+2704	          padding: 10,
+2705	          borderTopWidth: 1,
+2706	          borderTopColor: '#263651',
+2707	        }}>
+2708	          <TextInput
+2709	            value={aiInput}
+2710	            onChangeText={setAiInput}
+2711	            placeholder="Ask Megthiran AI..."
+2712	            placeholderTextColor="#7788A3"
+2713	            multiline
+2714	            maxLength={2000}
+2715	            editable={!aiLoading}
+2716	            style={{
+2717	              flex: 1,
+2718	              minHeight: 44,
+2719	              maxHeight: 110,
+2720	              color: '#FFFFFF',
+2721	              backgroundColor: '#0B1428',
+2722	              borderWidth: 1,
+2723	              borderColor: '#30415F',
+2724	              borderRadius: 11,
+2725	              paddingHorizontal: 12,
+2726	              paddingVertical: 10,
+2727	              fontSize: 14,
+2728	            }}
+2729	          />
+2730	          <TouchableOpacity
+2731	            onPress={sendAIMessage}
+2732	            disabled={aiLoading || !aiInput.trim()}
+2733	            style={{
+2734	              height: 44,
+2735	              paddingHorizontal: 16,
+2736	              borderRadius: 11,
+2737	              backgroundColor: aiLoading || !aiInput.trim() ? '#40516B' : '#347FE0',
+2738	              justifyContent: 'center',
+2739	              alignItems: 'center',
+2740	            }}
+2741	          >
+2742	            <Text style={{ color: '#FFFFFF', fontWeight: 'bold' }}>
+2743	              SEND
+2744	            </Text>
+2745	          </TouchableOpacity>
+2746	        </View>
+2747	      </View>
+2748	
+2749	      <Text style={styles.smallText}>
+2750	        AI responses can contain mistakes. Verify important information.
+2751	      </Text>
+2752	    </View>
+2753	  );
+2754	
+2755	  // ========================================
+2756	  // STUDENT BOTTOM NAVIGATION
+2757	  // ========================================
+2758	
+2759	  const BottomNav = () => {
+2760	    const items = [
+2761	      ['Home', '⌂'],
+2762	      ['Tasks', '☷'],
+2763	      ['Learning', '▤'],
+2764	      ['Attendance', '▣'],
+2765	      ['AI Assistant', '✦'],
+2766	      ['Profile', '♙'],
+2767	    ];
+2768	
+2769	    return (
+2770	      <View style={styles.bottomNav}>
+2771	        {items.map(([label, icon]) => (
+2772	          <TouchableOpacity
+2773	            key={label}
+2774	            style={styles.navItem}
+2775	            onPress={() => {
+2776	              setSelectedCourse(null);
+2777	              setTab(label);
+2778	            }}
+2779	          >
+2780	            <Text
+2781	              style={[
+2782	                styles.navIcon,
+2783	                tab === label && styles.activeNav,
+2784	              ]}
+2785	            >
+2786	              {icon}
+2787	            </Text>
+2788	
+2789	            <Text
+2790	              style={[
+2791	                styles.navLabel,
+2792	                tab === label && styles.activeNav,
+2793	              ]}
+2794	            >
+2795	              {label}
+2796	            </Text>
+2797	          </TouchableOpacity>
+2798	        ))}
+2799	      </View>
+2800	    );
+2801	  };
+2802	
+2803	  // ========================================
+2804	  // ADMIN BOTTOM NAVIGATION
+2805	  // ========================================
+2806	
+2807	  const AdminBottomNav = () => {
+2808	    const items = [
+2809	      ['Overview', '⌂'],
+2810	      ['Interns', '♙'],
+2811	      ['Tasks', '☷'],
+2812	      ['AI Assistant', '✦'],
+2813	      ['Profile', '◎'],
+2814	    ];
+2815	
+2816	    return (
+2817	      <View style={styles.bottomNav}>
+2818	        {items.map(([label, icon]) => (
+2819	          <TouchableOpacity
+2820	            key={label}
+2821	            style={styles.navItem}
+2822	            onPress={() => {
+2823	              if (label !== 'Tasks') resetTaskForm();
+2824	              setAdminTab(label);
+2825	            }}
+2826	          >
+2827	            <Text
+2828	              style={[
+2829	                styles.navIcon,
+2830	                adminTab === label && styles.activeNav,
+2831	              ]}
+2832	            >
+2833	              {icon}
+2834	            </Text>
+2835	
+2836	            <Text
+2837	              style={[
+2838	                styles.navLabel,
+2839	                adminTab === label && styles.activeNav,
+2840	              ]}
+2841	            >
+2842	              {label}
+2843	            </Text>
+2844	          </TouchableOpacity>
+2845	        ))}
+2846	      </View>
+2847	    );
+2848	  };
+2849	
+2850	  // ========================================
+2851	  // MAIN RENDER
+2852	  // ========================================
+2853	
+2854	  return (
+2855	    <SafeAreaView style={styles.container}>
+2856	      <StatusBar
+2857	        barStyle="light-content"
+2858	        backgroundColor="#0B1224"
+2859	      />
+2860	
+2861	      <KeyboardAvoidingView
+2862	        style={{ flex: 1 }}
+2863	        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+2864	      >
+2865	        {screen === 'welcome' && <WelcomeScreen />}
+2866	
+2867	        {(screen === 'login' ||
+2868	          screen === 'register' ||
+2869	          screen === 'forgot') && <AuthScreen />}
+2870	
+2871	        {screen === 'dashboard' && (
+2872	          <View style={{ flex: 1 }}>
+2873	            <Header />
+2874	
+2875	            <ScrollView
+2876	              style={{ flex: 1 }}
+2877	              contentContainerStyle={styles.scrollContent}
+2878	              keyboardShouldPersistTaps="handled"
+2879	              showsVerticalScrollIndicator={false}
+2880	            >
+2881	              {studentProfile?.role === 'admin' ? (
+2882	                <>
+2883	                  {adminTab === 'Overview' && <AdminOverviewScreen />}
+2884	                  {adminTab === 'Interns' && <AdminInternsScreen />}
+2885	                  {adminTab === 'Tasks' && <AdminTasksScreen />}
+2886	                  {adminTab === 'AI Assistant' && <AIAssistantScreen />}
+2887	                  {adminTab === 'Profile' && <AdminProfileScreen />}
+2888	                </>
+2889	              ) : (
+2890	                <>
+2891	                  {tab === 'Home' && <HomeScreen />}
+2892	                  {tab === 'Tasks' && <TasksScreen />}
+2893	                  {tab === 'Learning' && <LearningScreen />}
+2894	                  {tab === 'AI Assistant' && <AIAssistantScreen />}
+2895	                  {tab === 'Attendance' && <AttendanceScreen />}
+2896	                  {tab === 'Profile' && <ProfileScreen />}
+2897	                </>
+2898	              )}
+2899	            </ScrollView>
+2900	
+2901	            {studentProfile?.role === 'admin'
+2902	              ? <AdminBottomNav />
+2903	              : <BottomNav />}
+2904	          </View>
+2905	        )}
+2906	      </KeyboardAvoidingView>
+2907	    </SafeAreaView>
+2908	  );
+2909	}
+2910	
+2911	// ========================================
+2912	// ERROR MESSAGES
+2913	// ========================================
+2914	
+2915	function getError(error) {
+2916	  switch (error?.code) {
+2917	    case 'auth/email-already-in-use':
+2918	      return 'Email already registered. Please login.';
+2919	
+2920	    case 'auth/invalid-email':
+2921	      return 'Invalid email address.';
+2922	
+2923	    case 'auth/invalid-credential':
+2924	      return 'Incorrect email or password.';
+2925	
+2926	    case 'auth/user-not-found':
+2927	      return 'Account not found.';
+2928	
+2929	    case 'auth/weak-password':
+2930	      return 'Password must contain at least 6 characters.';
+2931	
+2932	    case 'auth/too-many-requests':
+2933	      return 'Too many attempts. Try again later.';
+2934	
+2935	    case 'auth/network-request-failed':
+2936	      return 'Check your internet connection.';
+2937	
+2938	    default:
+2939	      return error?.message || 'Something went wrong.';
+2940	  }
+2941	}
+2942	
+2943	// ========================================
+2944	// DARK PREMIUM DESIGN
+2945	// ========================================
+2946	
+2947	const styles = StyleSheet.create({
+2948	
+2949	  container: {
+2950	    flex: 1,
+2951	    backgroundColor: '#0B1224',
+2952	  },
+2953	
+2954	  header: {
+2955	    height: 68,
+2956	    paddingHorizontal: 20,
+2957	    flexDirection: 'row',
+2958	    justifyContent: 'space-between',
+2959	    alignItems: 'center',
+2960	    borderBottomWidth: 1,
+2961	    borderBottomColor: '#263651',
+2962	  },
+2963	
+2964	  headerBrand: {
+2965	    color: '#FFFFFF',
+2966	    fontSize: 19,
+2967	    fontWeight: 'bold',
+2968	    letterSpacing: 2,
+2969	  },
+2970	
+2971	  headerSub: {
+2972	    color: '#62A0FF',
+2973	    fontSize: 9,
+2974	    letterSpacing: 3,
+2975	    marginTop: 4,
+2976	  },
+2977	
+2978	  avatar: {
+2979	    width: 42,
+2980	    height: 42,
+2981	    borderRadius: 15,
+2982	    backgroundColor: '#247BFE',
+2983	    alignItems: 'center',
+2984	    justifyContent: 'center',
+2985	  },
+2986	
+2987	  avatarText: {
+2988	    color: '#FFFFFF',
+2989	    fontSize: 20,
+2990	    fontWeight: 'bold',
+2991	  },
+2992	
+2993	  scrollContent: {
+2994	    padding: 20,
+2995	    paddingBottom: 30,
+2996	  },
+2997	
+2998	  eyebrow: {
+2999	    color: '#62A0FF',
+3000	    fontSize: 10,
+3001	    letterSpacing: 2,
+3002	    fontWeight: 'bold',
+3003	    marginTop: 10,
+3004	  },
+3005	
+3006	  welcome: {
+3007	    color: '#FFFFFF',
+3008	    fontSize: 27,
+3009	    fontWeight: 'bold',
+3010	    marginTop: 10,
+3011	  },
+3012	
+3013	  muted: {
+3014	    color: '#94A3B8',
+3015	    fontSize: 12,
+3016	    lineHeight: 20,
+3017	    marginTop: 6,
+3018	  },
+3019	
+3020	  pageTitle: {
+3021	    color: '#FFFFFF',
+3022	    fontSize: 27,
+3023	    fontWeight: 'bold',
+3024	    marginTop: 12,
+3025	    marginBottom: 8,
+3026	  },
+3027	
+3028	  sectionTitle: {
+3029	    color: '#AFC2E2',
+3030	    fontSize: 11,
+3031	    letterSpacing: 2,
+3032	    fontWeight: 'bold',
+3033	    marginTop: 25,
+3034	    marginBottom: 14,
+3035	  },
+3036	
+3037	  progressPanel: {
+3038	    backgroundColor: '#172B4D',
+3039	    borderRadius: 18,
+3040	    padding: 20,
+3041	    borderWidth: 1,
+3042	    borderColor: '#29456D',
+3043	    marginTop: 22,
+3044	    marginBottom: 10,
+3045	  },
+3046	
+3047	  panelCaption: {
+3048	    color: '#9FB9DD',
+3049	    fontSize: 10,
+3050	    letterSpacing: 2,
+3051	    fontWeight: 'bold',
+3052	  },
+3053	
+3054	  bigNumber: {
+3055	    color: '#FFFFFF',
+3056	    fontSize: 35,
+3057	    fontWeight: 'bold',
+3058	    marginVertical: 10,
+3059	  },
+3060	
+3061	  progressTrack: {
+3062	    height: 8,
+3063	    backgroundColor: '#304563',
+3064	    borderRadius: 10,
+3065	    overflow: 'hidden',
+3066	    marginVertical: 12,
+3067	  },
+3068	
+3069	  progressFill: {
+3070	    height: '100%',
+3071	    backgroundColor: '#3185FF',
+3072	    borderRadius: 10,
+3073	  },
+3074	
+3075	  statsGrid: {
+3076	    flexDirection: 'row',
+3077	    flexWrap: 'wrap',
+3078	    justifyContent: 'space-between',
+3079	    gap: 10,
+3080	    marginTop: 5,
+3081	  },
+3082	
+3083	  statCard: {
+3084	    width: '48%',
+3085	    backgroundColor: '#141F36',
+3086	    borderRadius: 15,
+3087	    borderWidth: 1,
+3088	    borderColor: '#263651',
+3089	    padding: 15,
+3090	  },
+3091	
+3092	  statIcon: {
+3093	    color: '#62A0FF',
+3094	    fontSize: 22,
+3095	  },
+3096	
+3097	  statValue: {
+3098	    color: '#FFFFFF',
+3099	    fontSize: 25,
+3100	    fontWeight: 'bold',
+3101	    marginTop: 9,
+3102	  },
+3103	
+3104	  statLabel: {
+3105	    color: '#AFC2E2',
+3106	    fontSize: 11,
+3107	    marginTop: 4,
+3108	  },
+3109	
+3110	  taskCard: {
+3111	    flexDirection: 'row',
+3112	    alignItems: 'center',
+3113	    backgroundColor: '#141F36',
+3114	    borderRadius: 13,
+3115	    padding: 13,
+3116	    marginBottom: 11,
+3117	    borderWidth: 1,
+3118	    borderColor: '#263651',
+3119	  },
+3120	
+3121	  check: {
+3122	    width: 24,
+3123	    height: 24,
+3124	    borderWidth: 1,
+3125	    borderColor: '#62A0FF',
+3126	    borderRadius: 7,
+3127	    alignItems: 'center',
+3128	    justifyContent: 'center',
+3129	    marginRight: 11,
+3130	  },
+3131	
+3132	  checked: {
+3133	    backgroundColor: '#247BFE',
+3134	  },
+3135	
+3136	  checkText: {
+3137	    color: '#FFFFFF',
+3138	    fontWeight: 'bold',
+3139	  },
+3140	
+3141	  taskName: {
+3142	    color: '#FFFFFF',
+3143	    fontSize: 12,
+3144	    fontWeight: 'bold',
+3145	  },
+3146	
+3147	  strike: {
+3148	    textDecorationLine: 'line-through',
+3149	    color: '#8494AD',
+3150	  },
+3151	
+3152	  smallText: {
+3153	    color: '#94A3B8',
+3154	    fontSize: 10,
+3155	    marginTop: 6,
+3156	    lineHeight: 17,
+3157	  },
+3158	
+3159	  assignedLabel: {
+3160	    color: '#62A0FF',
+3161	    fontSize: 8,
+3162	    fontWeight: 'bold',
+3163	    letterSpacing: 1,
+3164	    marginTop: 7,
+3165	  },
+3166	
+3167	  edit: {
+3168	    color: '#62A0FF',
+3169	    fontSize: 10,
+3170	    fontWeight: 'bold',
+3171	    marginTop: 8,
+3172	  },
+3173	
+3174	  delete: {
+3175	    color: '#FF7777',
+3176	    fontSize: 10,
+3177	    fontWeight: 'bold',
+3178	    marginTop: 8,
+3179	  },
+3180	
+3181	  button: {
+3182	    minHeight: 52,
+3183	    backgroundColor: '#247BFE',
+3184	    borderRadius: 12,
+3185	    justifyContent: 'center',
+3186	    alignItems: 'center',
+3187	    padding: 13,
+3188	    marginTop: 17,
+3189	  },
+3190	
+3191	  buttonText: {
+3192	    color: '#FFFFFF',
+3193	    fontSize: 12,
+3194	    fontWeight: 'bold',
+3195	    letterSpacing: 1,
+3196	  },
+3197	
+3198	  panel: {
+3199	    backgroundColor: '#172B4D',
+3200	    borderRadius: 16,
+3201	    padding: 17,
+3202	    borderWidth: 1,
+3203	    borderColor: '#29456D',
+3204	    marginTop: 18,
+3205	  },
+3206	
+3207	  panelTitle: {
+3208	    color: '#FFFFFF',
+3209	    fontSize: 19,
+3210	    fontWeight: 'bold',
+3211	  },
+3212	
+3213	  label: {
+3214	    color: '#AFC2E2',
+3215	    fontSize: 10,
+3216	    letterSpacing: 1,
+3217	    fontWeight: 'bold',
+3218	    marginTop: 16,
+3219	    marginBottom: 8,
+3220	  },
+3221	
+3222	  input: {
+3223	    height: 50,
+3224	    backgroundColor: '#0B1428',
+3225	    borderRadius: 10,
+3226	    borderWidth: 1,
+3227	    borderColor: '#30415F',
+3228	    paddingHorizontal: 13,
+3229	    color: '#FFFFFF',
+3230	    fontSize: 13,
+3231	  },
+3232	
+3233	  priorityRow: {
+3234	    flexDirection: 'row',
+3235	    gap: 8,
+3236	  },
+3237	
+3238	  priorityButton: {
+3239	    flex: 1,
+3240	    padding: 12,
+3241	    borderWidth: 1,
+3242	    borderColor: '#52627C',
+3243	    borderRadius: 9,
+3244	    alignItems: 'center',
+3245	  },
+3246	
+3247	  priorityActive: {
+3248	    backgroundColor: '#247BFE',
+3249	    borderColor: '#247BFE',
+3250	  },
+3251	
+3252	  priorityText: {
+3253	    color: '#FFFFFF',
+3254	    fontSize: 11,
+3255	    fontWeight: 'bold',
+3256	  },
+3257	
+3258	  cancelButton: {
+3259	    padding: 13,
+3260	    alignItems: 'center',
+3261	  },
+3262	
+3263	  cancelText: {
+3264	    color: '#AFC2E2',
+3265	    fontSize: 11,
+3266	    fontWeight: 'bold',
+3267	  },
+3268	
+3269	  courseCard: {
+3270	    backgroundColor: '#141F36',
+3271	    borderWidth: 1,
+3272	    borderColor: '#263651',
+3273	    borderRadius: 16,
+3274	    padding: 18,
+3275	    marginTop: 14,
+3276	  },
+3277	
+3278	  courseIcon: {
+3279	    fontSize: 30,
+3280	    marginBottom: 9,
+3281	  },
+3282	
+3283	  courseTitle: {
+3284	    color: '#FFFFFF',
+3285	    fontSize: 17,
+3286	    fontWeight: 'bold',
+3287	    marginBottom: 7,
+3288	  },
+3289	
+3290	  link: {
+3291	    color: '#62A0FF',
+3292	    fontSize: 11,
+3293	    fontWeight: 'bold',
+3294	    marginTop: 12,
+3295	  },
+3296	
+3297	  lessonCard: {
+3298	    flexDirection: 'row',
+3299	    alignItems: 'center',
+3300	    backgroundColor: '#141F36',
+3301	    borderWidth: 1,
+3302	    borderColor: '#263651',
+3303	    borderRadius: 12,
+3304	    padding: 13,
+3305	    marginBottom: 10,
+3306	  },
+3307	
+3308	  lessonText: {
+3309	    color: '#FFFFFF',
+3310	    fontSize: 12,
+3311	    flex: 1,
+3312	  },
+3313	
+3314	  lessonStatus: {
+3315	    color: '#94A3B8',
+3316	    fontSize: 9,
+3317	    fontWeight: 'bold',
+3318	    marginLeft: 5,
+3319	  },
+3320	
+3321	  lessonDone: {
+3322	    color: '#62D6A5',
+3323	  },
+3324	
+3325	  historyCard: {
+3326	    flexDirection: 'row',
+3327	    justifyContent: 'space-between',
+3328	    alignItems: 'center',
+3329	    backgroundColor: '#141F36',
+3330	    padding: 16,
+3331	    borderRadius: 12,
+3332	    marginBottom: 10,
+3333	  },
+3334	
+3335	  presentText: {
+3336	    color: '#62D6A5',
+3337	    fontWeight: 'bold',
+3338	    fontSize: 11,
+3339	  },
+3340	
+3341	  empty: {
+3342	    color: '#94A3B8',
+3343	    textAlign: 'center',
+3344	    padding: 22,
+3345	    fontSize: 12,
+3346	  },
+3347	
+3348	  profileCard: {
+3349	    backgroundColor: '#172B4D',
+3350	    borderRadius: 18,
+3351	    padding: 25,
+3352	    alignItems: 'center',
+3353	    marginTop: 20,
+3354	  },
+3355	
+3356	  largeAvatar: {
+3357	    width: 78,
+3358	    height: 78,
+3359	    borderRadius: 26,
+3360	    backgroundColor: '#247BFE',
+3361	    alignItems: 'center',
+3362	    justifyContent: 'center',
+3363	  },
+3364	
+3365	  largeAvatarText: {
+3366	    color: '#FFFFFF',
+3367	    fontSize: 36,
+3368	    fontWeight: 'bold',
+3369	  },
+3370	
+3371	  profileName: {
+3372	    color: '#FFFFFF',
+3373	    fontSize: 21,
+3374	    fontWeight: 'bold',
+3375	    marginTop: 14,
+3376	  },
+3377	
+3378	  profileRole: {
+3379	    color: '#62A0FF',
+3380	    fontSize: 10,
+3381	    letterSpacing: 2,
+3382	    marginVertical: 13,
+3383	  },
+3384	
+3385	  logoutButton: {
+3386	    height: 52,
+3387	    backgroundColor: '#512C39',
+3388	    borderRadius: 12,
+3389	    justifyContent: 'center',
+3390	    alignItems: 'center',
+3391	    marginTop: 25,
+3392	  },
+3393	
+3394	  logoutText: {
+3395	    color: '#FF9DAB',
+3396	    fontWeight: 'bold',
+3397	    letterSpacing: 1,
+3398	  },
+3399	
+3400	  bottomNav: {
+3401	    height: 67,
+3402	    backgroundColor: '#111C31',
+3403	    borderTopWidth: 1,
+3404	    borderTopColor: '#263651',
+3405	    flexDirection: 'row',
+3406	    justifyContent: 'space-around',
+3407	    alignItems: 'center',
+3408	  },
+3409	
+3410	  navItem: {
+3411	    flex: 1,
+3412	    alignItems: 'center',
+3413	    justifyContent: 'center',
+3414	  },
+3415	
+3416	  navIcon: {
+3417	    color: '#7788A3',
+3418	    fontSize: 19,
+3419	  },
+3420	
+3421	  navLabel: {
+3422	    color: '#7788A3',
+3423	    fontSize: 8,
+3424	    marginTop: 4,
+3425	  },
+3426	
+3427	  activeNav: {
+3428	    color: '#4D98FF',
+3429	    fontWeight: 'bold',
+3430	  },
+3431	
+3432	  authScroll: {
+3433	    flexGrow: 1,
+3434	    justifyContent: 'center',
+3435	    padding: 24,
+3436	  },
+3437	
+3438	  authBrand: {
+3439	    color: '#FFFFFF',
+3440	    fontSize: 29,
+3441	    fontWeight: 'bold',
+3442	    letterSpacing: 3,
+3443	    textAlign: 'center',
+3444	    marginTop: 30,
+3445	  },
+3446	
+3447	  authCard: {
+3448	    backgroundColor: '#141F36',
+3449	    borderRadius: 19,
+3450	    borderWidth: 1,
+3451	    borderColor: '#263651',
+3452	    padding: 20,
+3453	    marginTop: 28,
+3454	  },
+3455	
+3456	  passwordRow: {
+3457	    height: 50,
+3458	    backgroundColor: '#0B1428',
+3459	    borderRadius: 10,
+3460	    borderWidth: 1,
+3461	    borderColor: '#30415F',
+3462	    flexDirection: 'row',
+3463	    alignItems: 'center',
+3464	    paddingHorizontal: 13,
+3465	  },
+3466	
+3467	  passwordInput: {
+3468	    flex: 1,
+3469	    color: '#FFFFFF',
+3470	    fontSize: 13,
+3471	  },
+3472	
+3473	  linkCenter: {
+3474	    color: '#62A0FF',
+3475	    fontSize: 12,
+3476	    textAlign: 'center',
+3477	    marginTop: 19,
+3478	    fontWeight: 'bold',
+3479	  },
+3480	
+3481	  errorText: {
+3482	    color: '#FF9DAB',
+3483	    fontSize: 12,
+3484	    marginTop: 12,
+3485	  },
+3486	
+3487	  welcomeScreen: {
+3488	    flex: 1,
+3489	    justifyContent: 'center',
+3490	    alignItems: 'center',
+3491	    padding: 28,
+3492	  },
+3493	
+3494	  logo: {
+3495	    width: 78,
+3496	    height: 78,
+3497	    borderRadius: 23,
+3498	    backgroundColor: '#247BFE',
+3499	    alignItems: 'center',
+3500	    justifyContent: 'center',
+3501	    marginBottom: 15,
+3502	  },
+3503	
+3504	  logoText: {
+3505	    color: '#FFFFFF',
+3506	    fontSize: 48,
+3507	    fontWeight: 'bold',
+3508	  },
+3509	
+3510	  welcomeDivider: {
+3511	    width: 50,
+3512	    height: 4,
+3513	    borderRadius: 5,
+3514	    backgroundColor: '#247BFE',
+3515	    marginVertical: 35,
+3516	  },
+3517	
+3518	  welcomeTitle: {
+3519	    color: '#FFFFFF',
+3520	    fontSize: 25,
+3521	    fontWeight: 'bold',
+3522	    textAlign: 'center',
+3523	  },
+3524	
+3525	  welcomeDescription: {
+3526	    color: '#AAB7CE',
+3527	    textAlign: 'center',
+3528	    fontSize: 13,
+3529	    lineHeight: 23,
+3530	    marginTop: 15,
+3531	    marginBottom: 20,
+3532	  },
+3533	
+3534	  outlineButton: {
+3535	    height: 52,
+3536	    width: '100%',
+3537	    borderRadius: 12,
+3538	    borderWidth: 1,
+3539	    borderColor: '#247BFE',
+3540	    justifyContent: 'center',
+3541	    alignItems: 'center',
+3542	    marginTop: 12,
+3543	  },
+3544	
+3545	  disabledButton: {
+3546	    opacity: 0.5,
+3547	  },
+3548	
+3549	  // ========================================
+3550	  // ADMIN STYLES
+3551	  // ========================================
+3552	
+3553	  adminTaskCard: {
+3554	    flexDirection: 'row',
+3555	    alignItems: 'center',
+3556	    backgroundColor: '#141F36',
+3557	    borderRadius: 13,
+3558	    padding: 15,
+3559	    marginBottom: 11,
+3560	    borderWidth: 1,
+3561	    borderColor: '#263651',
+3562	  },
+3563	
+3564	  adminTaskActions: {
+3565	    alignItems: 'flex-end',
+3566	    marginLeft: 8,
+3567	    gap: 5,
+3568	  },
+3569	
+3570	  statusBadge: {
+3571	    paddingVertical: 7,
+3572	    paddingHorizontal: 9,
+3573	    borderRadius: 8,
+3574	    marginLeft: 8,
+3575	  },
+3576	
+3577	  completedBadge: {
+3578	    backgroundColor: '#163D37',
+3579	  },
+3580	
+3581	  pendingBadge: {
+3582	    backgroundColor: '#493923',
+3583	  },
+3584	
+3585	  statusBadgeText: {
+3586	    fontSize: 8,
+3587	    fontWeight: 'bold',
+3588	  },
+3589	
+3590	  completedBadgeText: {
+3591	    color: '#62D6A5',
+3592	  },
+3593	
+3594	  pendingBadgeText: {
+3595	    color: '#FFAD62',
+3596	  },
+3597	
+3598	  internCard: {
+3599	    flexDirection: 'row',
+3600	    alignItems: 'center',
+3601	    backgroundColor: '#141F36',
+3602	    borderRadius: 14,
+3603	    padding: 14,
+3604	    marginBottom: 11,
+3605	    borderWidth: 1,
+3606	    borderColor: '#263651',
+3607	  },
+3608	
+3609	  internAvatar: {
+3610	    width: 43,
+3611	    height: 43,
+3612	    borderRadius: 14,
+3613	    backgroundColor: '#247BFE',
+3614	    alignItems: 'center',
+3615	    justifyContent: 'center',
+3616	    marginRight: 12,
+3617	  },
+3618	
+3619	  internAvatarText: {
+3620	    color: '#FFFFFF',
+3621	    fontSize: 19,
+3622	    fontWeight: 'bold',
+3623	  },
+3624	
+3625	  internName: {
+3626	    color: '#FFFFFF',
+3627	    fontSize: 13,
+3628	    fontWeight: 'bold',
+3629	  },
+3630	
+3631	  roleBadge: {
+3632	    backgroundColor: '#183A60',
+3633	    paddingVertical: 6,
+3634	    paddingHorizontal: 8,
+3635	    borderRadius: 7,
+3636	    marginLeft: 5,
+3637	  },
+3638	
+3639	  roleBadgeText: {
+3640	    color: '#62A0FF',
+3641	    fontSize: 8,
+3642	    fontWeight: 'bold',
+3643	  },
+3644	
+3645	  adminRoleBadge: {
+3646	    backgroundColor: '#493923',
+3647	  },
+3648	
+3649	  adminRoleText: {
+3650	    color: '#FFAD62',
+3651	  },
+3652	
+3653	  adminProfileRole: {
+3654	    color: '#FFAD62',
+3655	    fontSize: 10,
+3656	    letterSpacing: 2,
+3657	    marginVertical: 13,
+3658	  },
+3659	
+3660	  // TASK ASSIGNMENT STYLES
+3661	
+3662	  assignmentOption: {
+3663	    flexDirection: 'row',
+3664	    alignItems: 'center',
+3665	    padding: 13,
+3666	    borderRadius: 11,
+3667	    borderWidth: 1,
+3668	    borderColor: '#30415F',
+3669	    backgroundColor: '#0B1428',
+3670	    marginBottom: 9,
+3671	  },
+3672	
+3673	  assignmentActive: {
+3674	    borderColor: '#3185FF',
+3675	    backgroundColor: '#172F54',
+3676	  },
+3677	
+3678	  assignmentRadio: {
+3679	    width: 19,
+3680	    height: 19,
+3681	    borderRadius: 10,
+3682	    borderWidth: 1,
+3683	    borderColor: '#62A0FF',
+3684	    justifyContent: 'center',
+3685	    alignItems: 'center',
+3686	    marginRight: 12,
+3687	  },
+3688	
+3689	  assignmentRadioInner: {
+3690	    width: 9,
+3691	    height: 9,
+3692	    borderRadius: 5,
+3693	    backgroundColor: '#3185FF',
+3694	  },
+3695	
+3696	  assignmentTitle: {
+3697	    color: '#FFFFFF',
+3698	    fontSize: 12,
+3699	    fontWeight: 'bold',
+3700	  },
+3701	
+3702	  assignmentInfo: {
+3703	    color: '#62A0FF',
+3704	    backgroundColor: '#0B1428',
+3705	    borderRadius: 9,
+3706	    padding: 12,
+3707	    marginTop: 14,
+3708	    fontSize: 11,
+3709	    lineHeight: 19,
+3710	  },
+3711	
+3712	  internSelectCard: {
+3713	    flexDirection: 'row',
+3714	    alignItems: 'center',
+3715	    backgroundColor: '#0B1428',
+3716	    borderRadius: 11,
+3717	    borderWidth: 1,
+3718	    borderColor: '#30415F',
+3719	    padding: 11,
+3720	    marginBottom: 9,
+3721	  },
+3722	
+3723	  internSelectActive: {
+3724	    borderColor: '#3185FF',
+3725	    backgroundColor: '#172F54',
+3726	  },
+3727	
+3728	  selectionCheck: {
+3729	    color: '#62A0FF',
+3730	    fontSize: 21,
+3731	    fontWeight: 'bold',
+3732	    marginLeft: 8,
+3733	  },
+3734	
+3735	});
