@@ -1,2 +1,3 @@
-# T1-architecture-ui
-Megthiran Intern Companion App Task-1
+# Task T1 — Cross-Platform Architecture & Reusable Components
+
+Designed and implemented a modular cross-platform architecture using React Native and Expo with a dark theme (`#0B1224`), centralized caching keys, and date helpers. Includes reusable UI components (`Header`, `StatCard`, `TaskCard`, `AdminTaskCard`, `TaskForm`), separate bottom navigation bars (`BottomNav` and `AdminBottomNav`), and distinct screen flows for interns (`Home`, `Tasks`, `Learning`, `Attendance`, `AI Assistant`, `Profile`) and admins (`Overview`, `Interns`, `Tasks`, `AI Assistant`, `Profile`). Connected to Firebase (`firebaseConfig.js`) for cloud authentication, database listeners, and persistence.
